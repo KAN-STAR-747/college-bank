@@ -13,7 +13,7 @@
    php -S localhost:8000 -t public
    ```
 
-3. Откройте http://localhost:8000 — главная, /register — регистрация, /login — вход, /profile — кабинет (только после входа).
+3. Откройте http://localhost:8000 — главная, /register — регистрация, /login — вход, /profile — кабинет, /profile/edit — редактирование профиля (только после входа).
 
 База `data/app.sqlite` и все таблицы создаются автоматически при первом запросе (`database/schema.sql`).
 
@@ -32,6 +32,7 @@ src/bootstrap.php       подключение модулей
 src/db.php              подключение к SQLite (PDO), создание схемы
 src/users.php           запросы к таблице users (подготовленные)
 src/registration.php    нормализация, валидация, регистрация
+src/profile.php         проверка данных профиля
 src/auth.php            вход, сессия, выход, защита страниц, ограничение попыток
 src/helpers.php         e(), render(), redirect(), CSRF, flash
 views/                  шаблоны страниц
@@ -51,3 +52,7 @@ tools/show_users.php    вывод таблицы users
 | POST  | /login             | Проверка email и пароля        |
 | POST  | /logout            | Выход из аккаунта              |
 | GET   | /profile           | Личный кабинет (нужен вход)    |
+| GET   | /profile/edit      | Форма редактирования профиля   |
+| POST  | /profile/edit      | Сохранение (name, bio, skills) |
+
+- HTTP-тесты кабинета (сессия, CSRF, чужой id, XSS): `php tests/http_tests.php` (поднимает свой сервер на порту 8099)

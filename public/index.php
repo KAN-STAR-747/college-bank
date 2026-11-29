@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Единая точка входа (front controller).
  * Запуск: php -S localhost:8000 -t public
  * Схема обработки: Запрос → проверка CSRF → валидация → обращение к БД → формирование ответа → HTML.
- * Маршруты: / , /register, /login, /logout, /profile (только после входа)
+ * Маршруты: / , /register, /login, /logout, /profile и /profile/edit (только после входа)
  */
 
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -38,6 +38,8 @@ $routes = [
     'POST /login'            => 'login_submit',
     'POST /logout'           => 'logout',
     'GET /profile'           => 'profile',
+    'GET /profile/edit'      => 'profile_edit_form',
+    'POST /profile/edit'     => 'profile_edit_submit',
 ];
 
 $key = $method . ' ' . $path;
@@ -182,4 +184,45 @@ function profile(): void
         'user'      => $user,
         'success'   => flash_get('success'),
     ]);
+}
+
+/**
+ * Форма редактирования профиля. Чей профиль правится, определяет только сессия:
+ * в форме нет поля с идентификатором, а если его подсунуть — сервер его не читает.
+ */
+function profile_edit_form(): void
+{
+    $user = require_login();
+    render('profile_edit', [
+        'pageTitle' => 'Редактирование профиля',
+        'old'       => ['name' => $user['name'], 'bio' => $user['bio'], 'skills' => $user['skills']],
+        'errors'    => [],
+    ]);
+}
+
+function profile_edit_submit(): void
+{
+    $user = require_login();
+    $data = normalize_profile($_POST);
+    $view = fn(array $errors, int $status) => render('profile_edit', [
+        'pageTitle' => 'Редактирование профиля',
+        'old'       => $data,
+        'errors'    => $errors,
+    ], $status);
+
+    if (!csrf_check($_POST['csrf_token'] ?? null)) {
+        $view(['form' => 'Срок действия формы истёк. Отправьте форму ещё раз.'], 400);
+        return;
+    }
+
+    $errors = validate_profile($data);
+    if ($errors) {
+        $view($errors, 422);
+        return;
+    }
+
+    // id — только из сессии (current_user() читает $_SESSION['user_id'])
+    update_user_profile((int) $user['id'], $data['name'], $data['bio'], $data['skills']);
+    flash_set('success', 'Профиль обновлён.');
+    redirect('/profile'); // Post/Redirect/Get: после F5 форма не отправляется повторно
 }

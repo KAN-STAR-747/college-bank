@@ -40,7 +40,7 @@ $valid = [
     'password_confirm' => 'secret123',
 ];
 
-echo PHP_EOL . 'Тестирование регистрации и входа «Колледж.Банк»' . PHP_EOL . str_repeat('=', 48) . PHP_EOL;
+echo PHP_EOL . 'Тестирование «Колледж.Банк»: регистрация, вход, личный кабинет' . PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 
 echo PHP_EOL . 'Т1. Успешная регистрация' . PHP_EOL;
 $r = register_user($valid);
@@ -103,6 +103,37 @@ check('незарегистрированный email — вход отклон�
 check('пустые поля входа — 2 ошибки', count(validate_login(normalize_login([]))) === 2);
 check('SQL-инъекция в email при входе не срабатывает', attempt_login("' OR '1'='1", "' OR '1'='1") === null);
 
+echo PHP_EOL . 'Т8. Редактирование профиля' . PHP_EOL;
+$me = (int) $row['id'];
+$other = register_user(['name' => 'Анна Сидорова', 'email' => 'anna@mail.ru'] + $valid)['user_id'];
+$d = normalize_profile(['name' => '  Иван   Петров-Сидоров ', 'bio' => "Студент 4 курса.\r\nЛюблю базы данных.", 'skills' => ' SQL,  Python ,PHP ']);
+check('лишние пробелы в имени и навыках удалены', $d['name'] === 'Иван Петров-Сидоров' && $d['skills'] === 'SQL, Python ,PHP');
+check('корректные данные проходят проверку', validate_profile($d) === []);
+update_user_profile($me, $d['name'], $d['bio'], $d['skills']);
+$u = find_user_by_id($me);
+check('имя, «о себе» и навыки сохранены', $u['name'] === 'Иван Петров-Сидоров' && str_contains($u['bio'], 'базы данных') && $u['skills'] === 'SQL, Python ,PHP');
+check('навыки разбиваются на список из 3 элементов', skills_list($u['skills']) === ['SQL', 'Python', 'PHP']);
+check('email и пароль при правке профиля не изменились', $u['email'] === 'ivanov@mail.ru' && password_verify('secret123', db()->query("SELECT password_hash FROM users WHERE id = $me")->fetchColumn()));
+check('профиль другого пользователя не затронут', find_user_by_id((int) $other)['name'] === 'Анна Сидорова' && find_user_by_id((int) $other)['bio'] === '');
+
+echo PHP_EOL . 'Т9. Проверка данных профиля' . PHP_EOL;
+check('пустое имя отклонено', isset(validate_profile(normalize_profile(['name' => '   ']))['name']));
+check('имя из одного символа отклонено', isset(validate_profile(['name' => 'И'] + $d)['name']));
+check('имя с цифрами и тегами отклонено', isset(validate_profile(['name' => '<b>Иван1</b>'] + $d)['name']));
+check('«о себе» длиннее 500 символов отклонено', isset(validate_profile(['bio' => str_repeat('а', 501)] + $d)['bio']));
+check('навыки длиннее 200 символов отклонены', isset(validate_profile(['skills' => str_repeat('а', 201)] + $d)['skills']));
+check('«о себе» и навыки можно оставить пустыми', validate_profile(['bio' => '', 'skills' => ''] + $d) === []);
+check('лишнее поле user_id в форме игнорируется', array_keys(normalize_profile(['name' => 'Иван', 'user_id' => '2'])) === ['name', 'bio', 'skills']);
+
+echo PHP_EOL . 'Т10. XSS и SQL-инъекции в профиле' . PHP_EOL;
+$xss = '<script>alert(1)</script>';
+update_user_profile($me, 'Иван Петров', $xss, $xss);
+check('тег <script> в «о себе» сохраняется как обычный текст', find_user_by_id($me)['bio'] === $xss);
+check('при выводе e() превращает теги в безопасный текст', e(find_user_by_id($me)['bio']) === '&lt;script&gt;alert(1)&lt;/script&gt;');
+$sql = "x'); UPDATE users SET name='HACK' WHERE ('1'='1";
+update_user_profile($me, 'Иван Петров', $sql, '');
+check('SQL в поле «о себе» сохранён как текст', find_user_by_id($me)['bio'] === $sql);
+check('чужие записи не изменились', find_user_by_id((int) $other)['name'] === 'Анна Сидорова');
 echo PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 echo "Итого: пройдено $passed, не пройдено $failed" . PHP_EOL;
 

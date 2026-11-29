@@ -10,7 +10,15 @@ function db(): PDO
 {
     static $pdo = null;
     if ($pdo instanceof PDO) {
-        return $pdo;
+        // Миграция: в базах, созданных до появления профиля, добавляем столбцы bio и skills
+    $columns = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    foreach (['bio', 'skills'] as $column) {
+        if (!in_array($column, $columns, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN $column TEXT NOT NULL DEFAULT ''");
+        }
+    }
+
+    return $pdo;
     }
 
     $path = getenv('APP_DB') ?: BASE_DIR . '/data/app.sqlite';
@@ -26,6 +34,14 @@ function db(): PDO
     ]);
     $pdo->exec('PRAGMA foreign_keys = ON');
     $pdo->exec((string) file_get_contents(BASE_DIR . '/database/schema.sql'));
+
+    // Миграция: в базах, созданных до появления профиля, добавляем столбцы bio и skills
+    $columns = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+    foreach (['bio', 'skills'] as $column) {
+        if (!in_array($column, $columns, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN $column TEXT NOT NULL DEFAULT ''");
+        }
+    }
 
     return $pdo;
 }

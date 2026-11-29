@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS users (
     name          TEXT    NOT NULL,
     email         TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT    NOT NULL,
+    bio           TEXT    NOT NULL DEFAULT '',
+    skills        TEXT    NOT NULL DEFAULT '',
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 

@@ -120,3 +120,14 @@ h2 { font-size: 20px; margin: 0 0 16px; }
 .form-switch { text-align: center; margin: 20px 0 0; color: var(--muted); }
 .form-switch a { color: var(--blue); font-weight: 600; }
 .hero .btn + .btn { margin-left: 10px; }
+
+/* Профиль */
+textarea.field__input { resize: vertical; min-height: 100px; }
+.card--wide { max-width: 640px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.inline-form { margin: 0; }
+.chips--inline { margin: 0; gap: 8px; }
+.chips--inline .chip { padding: 3px 12px; font-weight: 500; }
+.muted-inline { color: var(--muted); font-weight: 400; }
+.details__text { font-weight: 400; word-break: break-word; }
+.form .btn + .btn, .card--form .btn + .btn { margin-left: 8px; }

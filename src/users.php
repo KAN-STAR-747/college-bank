@@ -8,7 +8,7 @@ declare(strict_types=1);
 
 function find_user_by_email(string $email): ?array
 {
-    $stmt = db()->prepare('SELECT id, name, email, created_at FROM users WHERE email = :email');
+    $stmt = db()->prepare('SELECT id, name, email, bio, skills, created_at FROM users WHERE email = :email');
     $stmt->execute([':email' => $email]);
     $user = $stmt->fetch();
 
@@ -17,7 +17,7 @@ function find_user_by_email(string $email): ?array
 
 function find_user_by_id(int $id): ?array
 {
-    $stmt = db()->prepare('SELECT id, name, email, created_at FROM users WHERE id = :id');
+    $stmt = db()->prepare('SELECT id, name, email, bio, skills, created_at FROM users WHERE id = :id');
     $stmt->execute([':id' => $id]);
     $user = $stmt->fetch();
 
@@ -65,4 +65,14 @@ function update_password_hash(int $id, string $hash): void
 {
     $stmt = db()->prepare('UPDATE users SET password_hash = :hash WHERE id = :id');
     $stmt->execute([':hash' => $hash, ':id' => $id]);
+}
+
+/**
+ * Обновляет профиль. Идентификатор берётся только из сессии (передаёт вызывающий код),
+ * данные формы подставляются подготовленным запросом.
+ */
+function update_user_profile(int $id, string $name, string $bio, string $skills): void
+{
+    $stmt = db()->prepare('UPDATE users SET name = :name, bio = :bio, skills = :skills WHERE id = :id');
+    $stmt->execute([':name' => $name, ':bio' => $bio, ':skills' => $skills, ':id' => $id]);
 }

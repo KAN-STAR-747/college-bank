@@ -9,3 +9,4 @@ require BASE_DIR . '/src/db.php';
 require BASE_DIR . '/src/users.php';
 require BASE_DIR . '/src/registration.php';
 require BASE_DIR . '/src/auth.php';
+require BASE_DIR . '/src/profile.php';
