@@ -208,6 +208,80 @@ $dateDescBody = $guest->body;
 check('сортировка по дате по убыванию', strpos($dateDescBody, 'href="' . $secondOfferLocation . '"') < strpos($dateDescBody, 'href="' . $offerLocation . '"'));
 check('сброс условий возвращает ссылку на полный каталог', $guest->get('/offers?sort=title&dir=asc')->has('href="/offers">Сбросить'));
 check('недопустимый столбец сортировки заменяется безопасным вариантом', $guest->get('/offers?sort=title%20DESC')->status === 200 && $guest->has('value="created_at" selected'));
+
+echo PHP_EOL . 'Заявки и статусы' . PHP_EOL;
+check('список заявок без входа перенаправляет на вход', $guest->get('/requests')->status === 303 && $guest->location === '/login');
+$ivan->get($secondOfferLocation);
+$requestToken = $ivan->token($secondOfferLocation);
+$ivan->post($secondOfferLocation . '/requests', ['message' => 'Хочу откликнуться']);
+check('отправка заявки без CSRF-токена отклоняется', $ivan->status === 400);
+$ivan->post($secondOfferLocation . '/requests', ['csrf_token' => $requestToken, 'message' => '']);
+check('пустое сообщение отклоняется', $ivan->status === 422 && $ivan->has('Напишите сообщение автору'));
+$ivan->post($secondOfferLocation . '/requests', [
+    'csrf_token' => $requestToken,
+    'message' => 'Могу помочь с этой темой. <script>alert(1)</script>',
+    'sender_id' => '2',
+    'receiver_id' => '1',
+]);
+check('заявка отправлена и пользователь перешёл к списку', $ivan->status === 303 && $ivan->location === '/requests');
+$ivan->get('/requests');
+check('исходящая заявка видна отправителю', $ivan->has('Исходящие') && $ivan->has('Заявка отправлена автору публикации.'));
+check('сообщение заявки экранировано от XSS', $ivan->has('&lt;script&gt;alert(1)&lt;/script&gt;') && !$ivan->has('<script>alert(1)'));
+$anna->get('/requests');
+check('заявка приходит автору публикации, а не адресу из формы', $anna->has('Входящие') && $anna->has('Алгебра помощь') && $anna->has('Иван Петров'));
+preg_match('#action="/requests/(\d+)/accept"#', $anna->body, $requestMatch);
+$firstRequestId = (int) ($requestMatch[1] ?? 0);
+$ivan->get('/requests');
+$ivan->post('/requests/' . $firstRequestId . '/accept', ['csrf_token' => $ivan->token('/requests')]);
+check('отправитель не может принять свою исходящую заявку', $ivan->status === 403);
+$anna->post('/requests/' . $firstRequestId . '/accept');
+check('смена статуса без CSRF-токена отклоняется', $anna->status === 400);
+$anna->post('/requests/' . $firstRequestId . '/accept', ['csrf_token' => $anna->token('/requests')]);
+check('получатель может принять ожидающую заявку', $anna->status === 303 && $anna->location === '/requests');
+$anna->get('/requests');
+check('принятая заявка имеет статус accepted', $anna->has('Принята'));
+$anna->post('/requests/' . $firstRequestId . '/reject', ['csrf_token' => $anna->token('/requests')]);
+check('повторно изменить уже принятую заявку нельзя', $anna->status === 409);
+
+$anna->get($offerLocation);
+$annaToken = $anna->token($offerLocation);
+$anna->post($offerLocation . '/requests', [
+    'csrf_token' => $annaToken,
+    'message' => 'Хочу обсудить помощь по SQL.',
+]);
+preg_match('#action="/requests/(\d+)/reject"#', $ivan->get('/requests')->body, $rejectMatch);
+$secondRequestId = (int) ($rejectMatch[1] ?? 0);
+$anna->post('/requests/' . $secondRequestId . '/accept', ['csrf_token' => $anna->token('/requests')]);
+check('отправитель не может принять собственную заявку', $anna->status === 403);
+$ivan->post('/requests/' . $secondRequestId . '/reject', ['csrf_token' => $ivan->token('/requests')]);
+check('владелец публикации может отклонить заявку', $ivan->status === 303);
+$ivan->get('/requests');
+check('отклонённая заявка имеет статус rejected', $ivan->has('Отклонена'));
+$anna->post('/requests/' . $secondRequestId . '/cancel', ['csrf_token' => $anna->token('/requests')]);
+check('отклонённую заявку нельзя отменить повторно', $anna->status === 409);
+
+$sergey = new Client($base);
+register_and_login($sergey, 'Сергей Тестов', 'sergey@mail.ru');
+$sergey->get($offerLocation);
+$sergeyToken = $sergey->token($offerLocation);
+$sergey->post($offerLocation . '/requests', ['csrf_token' => $sergeyToken, 'message' => 'Прошу помочь разобраться с SQL.']);
+preg_match('#action="/requests/(\d+)/cancel"#', $sergey->get('/requests')->body, $cancelMatch);
+$thirdRequestId = (int) ($cancelMatch[1] ?? 0);
+$ivan->post('/requests/' . $thirdRequestId . '/cancel', ['csrf_token' => $ivan->token('/requests')]);
+check('получатель не может отменить чужую исходящую заявку', $ivan->status === 403);
+$sergey->post('/requests/' . $thirdRequestId . '/cancel', ['csrf_token' => $sergey->token('/requests')]);
+check('отправитель может отменить ожидающую заявку', $sergey->status === 303);
+$sergey->get('/requests');
+check('отменённая заявка имеет статус cancelled', $sergey->has('Отменена отправителем'));
+$ivan->post('/requests/' . $thirdRequestId . '/accept', ['csrf_token' => $ivan->token('/requests')]);
+check('отменённую заявку нельзя принять', $ivan->status === 409);
+$sergey->post($offerLocation . '/requests', ['csrf_token' => $sergeyToken, 'message' => 'Повторно отправляю заявку.']);
+check('повторная заявка на ту же публикацию блокируется', $sergey->status === 303 && $sergey->location === $offerLocation);
+$ivan->get('/offers/new');
+$selfRequestToken = $ivan->token($offerLocation);
+$ivan->post($offerLocation . '/requests', ['csrf_token' => $selfRequestToken, 'message' => 'Пробую откликнуться себе.']);
+check('автор не может отправить заявку на свою публикацию', $ivan->status === 403);
+
 check('мои публикации показываются только владельцу', $ivan->get('/offers/mine')->has('Помогу разобраться с SQL') && !$anna->get('/offers/mine')->has('Помогу разобраться с SQL'));
 
 check('владелец может открыть редактирование', $ivan->get($offerLocation . '/edit')->status === 200);

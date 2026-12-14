@@ -17,6 +17,7 @@
             <a href="/offers" class="nav__link">Предложения</a>
             <?php if ($authUser): ?>
                 <a href="/offers/mine" class="nav__link">Мои публикации</a>
+                <a href="/requests" class="nav__link">Заявки</a>
                 <a href="/profile" class="nav__link nav__user"><?= e($authUser['name']) ?></a>
                 <form method="post" action="/logout" class="nav__form">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">

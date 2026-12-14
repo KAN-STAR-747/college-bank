@@ -155,6 +155,18 @@ textarea.field__input { resize: vertical; min-height: 100px; }
 .btn--danger { background: var(--error); color: #fff; }
 .btn--danger:hover { background: #9f1d1d; }
 .empty-state { text-align: center; }
+.requests-section { margin: 28px 0; }
+.request-list { display: grid; gap: 16px; }
+.request-card { margin: 0; }
+.request-card__heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.request-card h3 { margin: 12px 0; font-size: 19px; }
+.request-card h3 a { color: var(--ink); text-decoration: none; }
+.request-message { margin: 16px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.request-card .actions form { margin: 0; }
+.request-state { margin: 24px 0; padding: 18px; border-radius: 12px; background: var(--bg); }
+.request-state p { margin: 0 0 8px; }
+.request-form { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 24px; }
+.request-form h2 { margin-bottom: 16px; }
 
 @media (max-width: 720px) {
     .filters { grid-template-columns: 1fr 1fr; }

@@ -44,6 +44,7 @@ $routes = [
     'GET /offers/new'        => 'offer_create_form',
     'POST /offers/create'    => 'offer_create_submit',
     'GET /offers/mine'       => 'my_offers',
+    'GET /requests'          => 'requests_index',
 ];
 
 $key = $method . ' ' . $path;
@@ -70,7 +71,11 @@ $offerRoutes = [
     ['POST', '#^/offers/(\\d+)/edit$#', 'offer_edit_submit'],
     ['GET', '#^/offers/(\\d+)/delete$#', 'offer_delete_confirm'],
     ['POST', '#^/offers/(\\d+)/delete$#', 'offer_delete_submit'],
+    ['POST', '#^/offers/(\\d+)/requests$#', 'request_submit'],
     ['GET', '#^/offers/(\\d+)$#', 'offer_show'],
+    ['POST', '#^/requests/(\\d+)/accept$#', 'request_accept'],
+    ['POST', '#^/requests/(\\d+)/reject$#', 'request_reject'],
+    ['POST', '#^/requests/(\\d+)/cancel$#', 'request_cancel'],
 ];
 foreach ($offerRoutes as [$routeMethod, $pattern, $handler]) {
     if ($method === $routeMethod && preg_match($pattern, $path, $matches)) {
@@ -192,12 +197,133 @@ function offer_show(int $id): void
         render('error', ['title' => 'Публикация не найдена', 'message' => 'Она могла быть удалена или скрыта автором.'], 404);
         return;
     }
+    render_offer_detail($offer, $user, [], '', 200, flash_get('success'));
+}
+
+function requests_index(): void
+{
+    $user = require_login();
+    render('requests', [
+        'pageTitle' => 'Заявки',
+        'incoming' => list_incoming_requests((int) $user['id']),
+        'outgoing' => list_outgoing_requests((int) $user['id']),
+        'success' => flash_get('success'),
+    ]);
+}
+
+function request_submit(int $offerId): void
+{
+    $user = require_login();
+    $offer = find_offer_by_id($offerId);
+    if ($offer === null || $offer['status'] !== 'active') {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'На эту публикацию нельзя отправить заявку.'], 404);
+        return;
+    }
+    if ((int) $offer['user_id'] === (int) $user['id']) {
+        render('error', ['title' => 'Нельзя отправить заявку', 'message' => 'Нельзя откликнуться на собственную публикацию.'], 403);
+        return;
+    }
+
+    $message = normalize_request_message($_POST['message'] ?? null);
+    if (!csrf_check($_POST['csrf_token'] ?? null)) {
+        render_offer_detail($offer, $user, ['form' => 'Срок действия формы истёк. Отправьте заявку ещё раз.'], $message, 400);
+        return;
+    }
+    $errors = validate_request_message($message);
+    if ($errors) {
+        render_offer_detail($offer, $user, $errors, $message, 422);
+        return;
+    }
+
+    $created = create_request($offerId, (int) $user['id'], (int) $offer['user_id'], $message);
+    if (!$created) {
+        flash_set('notice', 'Вы уже отправляли заявку на эту публикацию. Её статус можно посмотреть в заявках.');
+        redirect('/offers/' . $offerId);
+    }
+    flash_set('success', 'Заявка отправлена автору публикации.');
+    redirect('/requests');
+}
+
+function request_accept(int $requestId): void
+{
+    update_request_action($requestId, 'accepted', 'receiver');
+}
+
+function request_reject(int $requestId): void
+{
+    update_request_action($requestId, 'rejected', 'receiver');
+}
+
+function request_cancel(int $requestId): void
+{
+    update_request_action($requestId, 'cancelled', 'sender');
+}
+
+function update_request_action(int $requestId, string $nextStatus, string $role): void
+{
+    $user = require_login();
+    if (!csrf_check($_POST['csrf_token'] ?? null)) {
+        render('error', ['title' => 'Форма устарела', 'message' => 'Откройте список заявок и повторите действие.'], 400);
+        return;
+    }
+    $request = find_request_by_id($requestId);
+    if ($request === null) {
+        render('error', ['title' => 'Заявка не найдена', 'message' => 'Она могла быть удалена.'], 404);
+        return;
+    }
+
+    $isAllowedUser = $role === 'receiver'
+        ? (int) $request['receiver_id'] === (int) $user['id']
+        : (int) $request['sender_id'] === (int) $user['id'];
+    if (!$isAllowedUser) {
+        render('error', ['title' => 'Доступ запрещён', 'message' => 'У вас нет права изменять эту заявку.'], 403);
+        return;
+    }
+    if ($request['status'] !== 'pending') {
+        render('error', ['title' => 'Статус уже изменён', 'message' => 'Это действие доступно только для ожидающих заявок.'], 409);
+        return;
+    }
+
+    $updated = $role === 'receiver'
+        ? update_request_status_for_receiver($requestId, (int) $user['id'], $nextStatus)
+        : cancel_request_for_sender($requestId, (int) $user['id']);
+    if (!$updated) {
+        render('error', ['title' => 'Статус уже изменён', 'message' => 'Обновите список заявок и проверьте её текущий статус.'], 409);
+        return;
+    }
+
+    $message = match ($nextStatus) {
+        'accepted' => 'Заявка принята.',
+        'rejected' => 'Заявка отклонена.',
+        default => 'Заявка отменена.',
+    };
+    flash_set('success', $message);
+    redirect('/requests');
+}
+
+function render_offer_detail(
+    array $offer,
+    ?array $user,
+    array $requestErrors = [],
+    string $requestMessage = '',
+    int $status = 200,
+    ?string $success = null
+): void {
+    $isOwner = $user !== null && (int) $user['id'] === (int) $offer['user_id'];
+    $userRequest = $user !== null && !$isOwner
+        ? find_request_for_offer_sender((int) $offer['id'], (int) $user['id'])
+        : null;
     render('offer_detail', [
         'pageTitle' => $offer['title'],
         'offer' => $offer,
         'isOwner' => $isOwner,
-        'success' => flash_get('success'),
-    ]);
+        'currentUser' => $user,
+        'userRequest' => $userRequest,
+        'requestErrors' => $requestErrors,
+        'requestMessage' => $requestMessage,
+        'success' => $success,
+        'notice' => flash_get('notice'),
+    ], $status);
 }
 
 function offer_edit_form(int $id): void

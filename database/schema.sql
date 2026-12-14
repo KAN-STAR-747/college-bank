@@ -35,21 +35,24 @@ CREATE TABLE IF NOT EXISTS offers (
     updated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
--- Заявки на помощь (оставляет пользователь, обрабатывает автор)
+-- Отклики на публикации (отправитель отвечает автору предложения)
 CREATE TABLE IF NOT EXISTS requests (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    offer_id   INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
-    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    message    TEXT    NOT NULL,
-    status     TEXT    NOT NULL DEFAULT 'new'
-               CHECK (status IN ('new', 'accepted', 'rejected')),
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    offer_id    INTEGER NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
+    sender_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    receiver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message     TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending', 'accepted', 'rejected', 'cancelled')),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (offer_id, sender_id),
+    CHECK (sender_id <> receiver_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_offers_user     ON offers(user_id);
 CREATE INDEX IF NOT EXISTS idx_offers_category ON offers(category_id);
 CREATE INDEX IF NOT EXISTS idx_requests_offer  ON requests(offer_id);
-CREATE INDEX IF NOT EXISTS idx_requests_user   ON requests(user_id);
 
 -- Начальные категории
 INSERT OR IGNORE INTO categories (name) VALUES

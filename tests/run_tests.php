@@ -138,6 +138,7 @@ check('чужие записи не изменились', find_user_by_id((int)
 echo PHP_EOL . 'Т11. Миграция старой схемы предложений' . PHP_EOL;
 $legacy = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $legacy->exec('CREATE TABLE offers (id INTEGER PRIMARY KEY, title TEXT NOT NULL)');
+$legacy->exec('PRAGMA foreign_keys = ON');
 $legacy->exec("INSERT INTO offers (id, title) VALUES (7, 'Старая публикация')");
 migrate_columns($legacy, 'offers', [
     'type' => "TEXT NOT NULL DEFAULT 'help'",
@@ -149,6 +150,24 @@ $legacy->exec("UPDATE offers SET updated_at = datetime('now', 'localtime') WHERE
 $migrated = $legacy->query('SELECT type, created_at, updated_at, title FROM offers WHERE id = 7')->fetch();
 check('старые публикации получают тип и даты без потери текста',
     $migrated['type'] === 'help' && $migrated['created_at'] !== '' && $migrated['updated_at'] !== '' && $migrated['title'] === 'Старая публикация');
+$legacy->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+$legacy->exec("INSERT INTO users (id, name) VALUES (1, 'Автор'), (2, 'Отправитель')");
+$legacy->exec('ALTER TABLE offers ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1');
+$legacy->exec(
+    "CREATE TABLE requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, offer_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+        message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new'
+            CHECK (status IN ('new', 'accepted', 'rejected')),
+        created_at TEXT NOT NULL DEFAULT '2025-01-01 10:00:00'
+    )"
+);
+$legacy->exec("INSERT INTO requests (id, offer_id, user_id, message, status) VALUES (4, 7, 2, 'Нужна помощь', 'new')");
+migrate_requests($legacy);
+$migratedRequest = $legacy->query('SELECT sender_id, receiver_id, message, status, updated_at FROM requests WHERE id = 4')->fetch();
+check('старые заявки переносятся с отправителем, автором и статусом pending',
+    (int) $migratedRequest['sender_id'] === 2 && (int) $migratedRequest['receiver_id'] === 1
+    && $migratedRequest['message'] === 'Нужна помощь' && $migratedRequest['status'] === 'pending'
+    && $migratedRequest['updated_at'] !== '');
 
 echo PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 echo "Итого: пройдено $passed, не пройдено $failed" . PHP_EOL;

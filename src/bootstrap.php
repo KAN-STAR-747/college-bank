@@ -11,3 +11,4 @@ require BASE_DIR . '/src/registration.php';
 require BASE_DIR . '/src/auth.php';
 require BASE_DIR . '/src/profile.php';
 require BASE_DIR . '/src/offers.php';
+require BASE_DIR . '/src/requests.php';
