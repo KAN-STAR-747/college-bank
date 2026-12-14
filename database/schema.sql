@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS offers (
     title       TEXT    NOT NULL,
     description TEXT    NOT NULL,
     status      TEXT    NOT NULL DEFAULT 'active'
-                CHECK (status IN ('active', 'hidden'))
+                CHECK (status IN ('active', 'hidden')),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- Заявки на помощь (оставляет пользователь, обрабатывает автор)

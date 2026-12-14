@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Единая точка входа (front controller).
  * Запуск: php -S localhost:8000 -t public
  * Схема обработки: Запрос → проверка CSRF → валидация → обращение к БД → формирование ответа → HTML.
- * Маршруты: / , /register, /login, /logout, /profile и /profile/edit (только после входа)
+ * Маршруты: главная, авторизация, профиль и CRUD предложений помощи.
  */
 
 require dirname(__DIR__) . '/src/bootstrap.php';
@@ -40,6 +40,10 @@ $routes = [
     'GET /profile'           => 'profile',
     'GET /profile/edit'      => 'profile_edit_form',
     'POST /profile/edit'     => 'profile_edit_submit',
+    'GET /offers'            => 'offers_index',
+    'GET /offers/new'        => 'offer_create_form',
+    'POST /offers/create'    => 'offer_create_submit',
+    'GET /offers/mine'       => 'my_offers',
 ];
 
 $key = $method . ' ' . $path;
@@ -60,6 +64,36 @@ foreach (array_keys($routes) as $route) {
     }
 }
 
+// Маршруты одной публикации. ID всегда сверяется с владельцем из сессии для C/U/D.
+$offerRoutes = [
+    ['GET', '#^/offers/(\\d+)/edit$#', 'offer_edit_form'],
+    ['POST', '#^/offers/(\\d+)/edit$#', 'offer_edit_submit'],
+    ['GET', '#^/offers/(\\d+)/delete$#', 'offer_delete_confirm'],
+    ['POST', '#^/offers/(\\d+)/delete$#', 'offer_delete_submit'],
+    ['GET', '#^/offers/(\\d+)$#', 'offer_show'],
+];
+foreach ($offerRoutes as [$routeMethod, $pattern, $handler]) {
+    if ($method === $routeMethod && preg_match($pattern, $path, $matches)) {
+        $handler((int) $matches[1]);
+        exit;
+    }
+}
+
+// Для известных динамических адресов возвращаем 405 и список разрешённых методов.
+foreach ($offerRoutes as [, $pattern]) {
+    if (preg_match($pattern, $path)) {
+        $allowed = [];
+        foreach ($offerRoutes as [$routeMethod, $routePattern]) {
+            if ($pattern === $routePattern) {
+                $allowed[] = $routeMethod;
+            }
+        }
+        header('Allow: ' . implode(', ', array_unique($allowed)));
+        render('error', ['title' => 'Метод не поддерживается', 'message' => 'Этот адрес не принимает такой запрос.'], 405);
+        exit;
+    }
+}
+
 render('error', ['title' => 'Страница не найдена', 'message' => 'Проверьте адрес или вернитесь на главную.'], 404);
 
 // ---------- Обработчики ----------
@@ -69,6 +103,186 @@ function home(): void
     $categories = db()->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
     $usersCount = (int) db()->query('SELECT COUNT(*) FROM users')->fetchColumn();
     render('home', ['pageTitle' => 'Главная', 'categories' => $categories, 'usersCount' => $usersCount]);
+}
+
+function offers_index(): void
+{
+    $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+    $search = mb_substr($search, 0, 100);
+    $categoryValue = is_string($_GET['category_id'] ?? null) ? $_GET['category_id'] : '';
+    $categoryId = filter_var($categoryValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $categoryId = $categoryId === false ? null : (int) $categoryId;
+    if ($categoryId !== null && !category_exists($categoryId)) {
+        $categoryId = null;
+    }
+    render('offers', [
+        'pageTitle' => 'Предложения помощи',
+        'offers' => list_active_offers($categoryId, $search),
+        'categories' => offer_categories(),
+        'search' => $search,
+        'selectedCategory' => $categoryId === null ? '' : (string) $categoryId,
+    ]);
+}
+
+function my_offers(): void
+{
+    $user = require_login();
+    render('my_offers', [
+        'pageTitle' => 'Мои публикации',
+        'offers' => list_user_offers((int) $user['id']),
+        'success' => flash_get('success'),
+    ]);
+}
+
+function offer_create_form(): void
+{
+    require_login();
+    render('offer_form', [
+        'pageTitle' => 'Новое предложение',
+        'categories' => offer_categories(),
+        'old' => ['title' => '', 'description' => '', 'category_id' => '', 'status' => 'active'],
+        'errors' => [],
+        'isEdit' => false,
+        'offerId' => null,
+    ]);
+}
+
+function offer_create_submit(): void
+{
+    $user = require_login();
+    $data = normalize_offer($_POST);
+    if (!csrf_check($_POST['csrf_token'] ?? null)) {
+        $errors = ['form' => 'Срок действия формы истёк. Заполните её ещё раз.'];
+        render_offer_form($data, $errors, false, 400);
+        return;
+    }
+    $errors = validate_offer($data);
+    if ($errors) {
+        render_offer_form($data, $errors, false, 422);
+        return;
+    }
+
+    $id = create_offer((int) $user['id'], $data);
+    flash_set('success', 'Предложение создано.');
+    redirect('/offers/' . $id);
+}
+
+function offer_show(int $id): void
+{
+    $offer = find_offer_by_id($id);
+    if ($offer === null) {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'Она могла быть удалена или скрыта автором.'], 404);
+        return;
+    }
+    $user = current_user();
+    $isOwner = $user !== null && (int) $user['id'] === (int) $offer['user_id'];
+    if ($offer['status'] !== 'active' && !$isOwner) {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'Она могла быть удалена или скрыта автором.'], 404);
+        return;
+    }
+    render('offer_detail', [
+        'pageTitle' => $offer['title'],
+        'offer' => $offer,
+        'isOwner' => $isOwner,
+        'success' => flash_get('success'),
+    ]);
+}
+
+function offer_edit_form(int $id): void
+{
+    $user = require_login();
+    $offer = find_offer_by_id($id);
+    if ($offer === null) {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'Проверьте адрес или вернитесь в каталог.'], 404);
+        return;
+    }
+    if ((int) $offer['user_id'] !== (int) $user['id']) {
+        render('error', ['title' => 'Доступ запрещён', 'message' => 'Редактировать публикацию может только её автор.'], 403);
+        return;
+    }
+    render_offer_form([
+        'title' => $offer['title'],
+        'description' => $offer['description'],
+        'category_id' => (string) $offer['category_id'],
+        'status' => $offer['status'],
+    ], [], true, 200, $id);
+}
+
+function offer_edit_submit(int $id): void
+{
+    $user = require_login();
+    $offer = find_offer_by_id($id);
+    if ($offer === null) {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'Проверьте адрес или вернитесь в каталог.'], 404);
+        return;
+    }
+    if ((int) $offer['user_id'] !== (int) $user['id']) {
+        render('error', ['title' => 'Доступ запрещён', 'message' => 'Редактировать публикацию может только её автор.'], 403);
+        return;
+    }
+
+    $data = normalize_offer($_POST);
+    if (!csrf_check($_POST['csrf_token'] ?? null)) {
+        render_offer_form($data, ['form' => 'Срок действия формы истёк. Отправьте форму ещё раз.'], true, 400, $id);
+        return;
+    }
+    $errors = validate_offer($data);
+    if ($errors) {
+        render_offer_form($data, $errors, true, 422, $id);
+        return;
+    }
+
+    update_offer_for_user($id, (int) $user['id'], $data);
+    flash_set('success', 'Изменения сохранены.');
+    redirect('/offers/' . $id);
+}
+
+function offer_delete_confirm(int $id): void
+{
+    $user = require_login();
+    $offer = find_offer_by_id($id);
+    if ($offer === null) {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'Проверьте адрес или вернитесь в каталог.'], 404);
+        return;
+    }
+    if ((int) $offer['user_id'] !== (int) $user['id']) {
+        render('error', ['title' => 'Доступ запрещён', 'message' => 'Удалить публикацию может только её автор.'], 403);
+        return;
+    }
+    render('offer_delete', ['pageTitle' => 'Удаление предложения', 'offer' => $offer]);
+}
+
+function offer_delete_submit(int $id): void
+{
+    $user = require_login();
+    if (!csrf_check($_POST['csrf_token'] ?? null)) {
+        render('error', ['title' => 'Форма устарела', 'message' => 'Откройте страницу удаления и подтвердите действие ещё раз.'], 400);
+        return;
+    }
+    $offer = find_offer_by_id($id);
+    if ($offer === null) {
+        render('error', ['title' => 'Публикация не найдена', 'message' => 'Она уже удалена или адрес неверен.'], 404);
+        return;
+    }
+    if ((int) $offer['user_id'] !== (int) $user['id']) {
+        render('error', ['title' => 'Доступ запрещён', 'message' => 'Удалить публикацию может только её автор.'], 403);
+        return;
+    }
+    delete_offer_for_user($id, (int) $user['id']);
+    flash_set('success', 'Предложение удалено.');
+    redirect('/offers/mine');
+}
+
+function render_offer_form(array $data, array $errors, bool $isEdit, int $status = 200, ?int $offerId = null): void
+{
+    render('offer_form', [
+        'pageTitle' => $isEdit ? 'Редактирование предложения' : 'Новое предложение',
+        'categories' => offer_categories(),
+        'old' => $data,
+        'errors' => $errors,
+        'isEdit' => $isEdit,
+        'offerId' => $offerId,
+    ], $status);
 }
 
 function register_form(): void

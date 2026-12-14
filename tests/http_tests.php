@@ -142,6 +142,76 @@ $ivan->get('/profile');
 check('<script> в «о себе» выведен как текст', $ivan->has('&lt;script&gt;alert(1)&lt;/script&gt;') && !$ivan->has('<script>alert'));
 check('теги в навыках экранированы', $ivan->has('&lt;b&gt;жирный&lt;/b&gt;'));
 
+echo PHP_EOL . 'CRUD предложений' . PHP_EOL;
+check('каталог доступен без входа', $guest->get('/offers')->status === 200 && $guest->has('Предложения помощи'));
+check('форма создания без входа перенаправляет на вход', $guest->get('/offers/new')->status === 303 && $guest->location === '/login');
+$guestToken = $guest->token('/login');
+$guest->post('/offers/create', ['csrf_token' => $guestToken, 'title' => 'Попытка без входа']);
+check('POST создания без входа перенаправляет на вход', $guest->status === 303 && $guest->location === '/login');
+$ivan->get('/offers/new');
+check('форма создания открывается после входа', $ivan->status === 200 && $ivan->has('Новое предложение помощи'));
+$invalidToken = $ivan->token('/offers/new');
+$ivan->post('/offers/create', ['title' => 'Помогу разобраться с SQL']);
+check('создание без CSRF-токена отклоняется', $ivan->status === 400);
+$ivan->post('/offers/create', ['csrf_token' => $invalidToken, 'title' => 'Нет', 'description' => 'Коротко', 'category_id' => '999']);
+check('невалидные поля публикации отклоняются с 422', $ivan->status === 422 && $ivan->has('Заголовок должен содержать'));
+$ivan->post('/offers/create', [
+    'csrf_token' => $invalidToken,
+    'title' => 'Помогу разобраться с SQL',
+    'description' => 'Объясню основы SQL. <script>alert(1)</script> Помогу выполнить задания по базам данных.',
+    'category_id' => '2',
+    'status' => 'active',
+]);
+$offerLocation = $ivan->location;
+$offerId = (int) basename($offerLocation);
+check('предложение создано и открыта его карточка', $ivan->status === 303 && preg_match('#^/offers/\d+$#', $offerLocation) === 1 && $ivan->get($offerLocation)->has('Помогу разобраться с SQL'));
+check('HTML в публикации показывается как текст', $ivan->has('&lt;script&gt;alert(1)&lt;/script&gt;') && !$ivan->has('<script>alert(1)'));
+check('активная публикация видна в общем каталоге', $guest->get('/offers?q=SQL')->has('Помогу разобраться с SQL'));
+check('фильтр по предмету показывает предложение', $guest->get('/offers?category_id=2')->has('Помогу разобраться с SQL'));
+check('мои публикации показываются только владельцу', $ivan->get('/offers/mine')->has('Помогу разобраться с SQL') && !$anna->get('/offers/mine')->has('Помогу разобраться с SQL'));
+
+check('владелец может открыть редактирование', $ivan->get($offerLocation . '/edit')->status === 200);
+$offerToken = $ivan->token($offerLocation . '/edit');
+$ivan->post($offerLocation . '/edit', ['title' => 'Изменение без CSRF']);
+check('редактирование без CSRF-токена отклоняется', $ivan->status === 400);
+$ivan->post($offerLocation . '/edit', [
+    'csrf_token' => $offerToken,
+    'title' => 'Помогу освоить SQL',
+    'description' => 'Объясню основы запросов и помогу выполнить практические задания по базам данных.',
+    'category_id' => '2',
+    'status' => 'hidden',
+]);
+check('владелец может изменить публикацию и скрыть её', $ivan->status === 303 && $ivan->get($offerLocation)->has('Помогу освоить SQL') && $ivan->has('Скрыто'));
+check('скрытая публикация пропадает из общего каталога', !$guest->get('/offers')->has('Помогу освоить SQL'));
+check('скрытая публикация недоступна другим пользователям', $guest->get($offerLocation)->status === 404);
+check('чужое редактирование запрещено с кодом 403', $anna->get($offerLocation . '/edit')->status === 403);
+$annaToken = $anna->token('/profile/edit');
+$anna->post($offerLocation . '/edit', [
+    'csrf_token' => $annaToken,
+    'title' => 'Чужая правка',
+    'description' => 'Попытка изменить публикацию другого пользователя.',
+    'category_id' => '2',
+    'status' => 'active',
+]);
+check('чужое изменение через POST запрещено', $anna->status === 403 && $ivan->get($offerLocation)->has('Помогу освоить SQL'));
+check('чужое удаление запрещено', $anna->get($offerLocation . '/delete')->status === 403);
+$anna->post($offerLocation . '/delete', ['csrf_token' => $annaToken]);
+check('POST удаления чужой публикации запрещён', $anna->status === 403 && $ivan->get($offerLocation)->has('Помогу освоить SQL'));
+
+$ivan->post($offerLocation . '/edit', [
+    'csrf_token' => $ivan->token($offerLocation . '/edit'),
+    'title' => 'Помогу освоить SQL',
+    'description' => 'Объясню основы запросов и помогу выполнить практические задания по базам данных.',
+    'category_id' => '2',
+    'status' => 'active',
+]);
+check('перед удалением показывается подтверждение', $ivan->get($offerLocation . '/delete')->status === 200 && $ivan->has('Это действие нельзя отменить.'));
+$ivan->post($offerLocation . '/delete');
+check('удаление без CSRF-токена отклоняется', $ivan->status === 400);
+$ivan->post($offerLocation . '/delete', ['csrf_token' => $ivan->token($offerLocation . '/delete')]);
+check('владелец может удалить свою публикацию', $ivan->status === 303 && $ivan->location === '/offers/mine' && $ivan->get('/offers/mine')->has('Предложение удалено.'));
+check('удалённая публикация отсутствует в базе приложения и карточке', $ivan->get($offerLocation)->status === 404 && !$ivan->get('/offers/mine')->has('Помогу освоить SQL'));
+
 echo PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 echo "Итого: пройдено $passed, не пройдено $failed" . PHP_EOL;
 exit($failed === 0 ? 0 : 1);

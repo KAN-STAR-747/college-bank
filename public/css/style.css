@@ -131,3 +131,39 @@ textarea.field__input { resize: vertical; min-height: 100px; }
 .muted-inline { color: var(--muted); font-weight: 400; }
 .details__text { font-weight: 400; word-break: break-word; }
 .form .btn + .btn, .card--form .btn + .btn { margin-left: 8px; }
+
+/* Каталог предложений */
+.page-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin: 0 0 20px; }
+.page-heading .muted { margin: 6px 0 0; }
+.filters { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(180px, 260px) auto auto; gap: 14px; align-items: end; }
+.filters .field { margin: 0; }
+.offer-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.offer-card { margin: 0; }
+.offer-card h2 { margin: 14px 0 8px; }
+.offer-card h2 a { color: var(--ink); text-decoration: none; }
+.offer-card h2 a:hover, .text-link:hover { color: var(--blue); text-decoration: underline; }
+.offer-card__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--muted); font-size: 14px; margin: 0; }
+.offer-card__meta .chip { font-size: 13px; }
+.offer-card__description { color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+.text-link { color: var(--blue); font-weight: 600; }
+.text-link--danger { color: var(--error); }
+.offer-detail__heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+.offer-detail__text { margin: 24px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.offer-updated { font-size: 14px; margin: 0 0 20px; }
+.status-badge { display: inline-block; border-radius: 999px; padding: 4px 10px; background: #fff3d6; color: #825a00; font-size: 13px; font-weight: 600; }
+.status-badge--active { background: var(--success-bg); color: var(--success); }
+.btn--danger { background: var(--error); color: #fff; }
+.btn--danger:hover { background: #9f1d1d; }
+.empty-state { text-align: center; }
+
+@media (max-width: 720px) {
+    .filters { grid-template-columns: 1fr 1fr; }
+    .page-heading { flex-direction: column; }
+    .nav { gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .header__inner { height: auto; min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
+}
+
+@media (max-width: 480px) {
+    .filters { grid-template-columns: 1fr; }
+    .offer-list { grid-template-columns: 1fr; }
+}

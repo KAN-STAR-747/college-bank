@@ -6,8 +6,10 @@
     </p>
     <?php if (current_user()): ?>
         <a class="btn" href="/profile">Личный кабинет</a>
+        <a class="btn btn--ghost" href="/offers">Смотреть предложения</a>
     <?php else: ?>
-        <a class="btn" href="/register">Создать аккаунт</a>
+        <a class="btn" href="/offers">Смотреть предложения</a>
+        <a class="btn btn--ghost" href="/register">Создать аккаунт</a>
         <a class="btn btn--ghost" href="/login">Войти</a>
     <?php endif; ?>
 </section>

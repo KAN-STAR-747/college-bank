@@ -14,7 +14,9 @@
         <a class="logo" href="/">Колледж<span>.Банк</span></a>
         <nav class="nav">
             <a href="/" class="nav__link">Главная</a>
+            <a href="/offers" class="nav__link">Предложения</a>
             <?php if ($authUser): ?>
+                <a href="/offers/mine" class="nav__link">Мои публикации</a>
                 <a href="/profile" class="nav__link nav__user"><?= e($authUser['name']) ?></a>
                 <form method="post" action="/logout" class="nav__form">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">

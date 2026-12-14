@@ -1,4 +1,4 @@
-# Колледж.Банк — MVP веб-сервиса (этап 1: регистрация и вход)
+# Колледж.Банк — MVP веб-сервиса (регистрация, профиль и предложения помощи)
 
 Сервис обмена навыками и помощью между студентами колледжа.
 Стек: PHP 8.1+ (встроенный сервер), SQLite (PDO), HTML + CSS. **JavaScript не используется.**
@@ -13,13 +13,14 @@
    php -S localhost:8000 -t public
    ```
 
-3. Откройте http://localhost:8000 — главная, /register — регистрация, /login — вход, /profile — кабинет, /profile/edit — редактирование профиля (только после входа).
+3. Откройте http://localhost:8000 — главная, /offers — каталог предложений, /register — регистрация, /login — вход, /profile — кабинет.
 
 База `data/app.sqlite` и все таблицы создаются автоматически при первом запросе (`database/schema.sql`).
 
 ## Проверка
 
 - Автотесты: `php tests/run_tests.php`
+- HTTP-тесты входа, профиля и CRUD предложений: `php tests/http_tests.php`
 - Содержимое таблицы users (хеши паролей): `php tools/show_users.php`
 - Начать с чистой базой: удалить файл `data/app.sqlite`.
 
@@ -33,11 +34,13 @@ src/db.php              подключение к SQLite (PDO), создание
 src/users.php           запросы к таблице users (подготовленные)
 src/registration.php    нормализация, валидация, регистрация
 src/profile.php         проверка данных профиля
+src/offers.php          валидация и запросы CRUD предложений помощи
 src/auth.php            вход, сессия, выход, защита страниц, ограничение попыток
 src/helpers.php         e(), render(), redirect(), CSRF, flash
 views/                  шаблоны страниц
 database/schema.sql     схема БД: users, categories, offers, requests
 tests/run_tests.php     автотесты регистрации и входа
+tests/http_tests.php    HTTP-проверки сессии, профиля и публикаций
 tools/show_users.php    вывод таблицы users
 ```
 
@@ -54,5 +57,14 @@ tools/show_users.php    вывод таблицы users
 | GET   | /profile           | Личный кабинет (нужен вход)    |
 | GET   | /profile/edit      | Форма редактирования профиля   |
 | POST  | /profile/edit      | Сохранение (name, bio, skills) |
+| GET   | /offers            | Каталог активных предложений и фильтр |
+| GET   | /offers/new        | Форма создания (нужен вход) |
+| POST  | /offers/create     | Создание публикации (нужен вход и CSRF) |
+| GET   | /offers/{id}       | Карточка предложения |
+| GET   | /offers/mine       | Свои предложения, включая скрытые (нужен вход) |
+| GET   | /offers/{id}/edit  | Форма редактирования своей публикации |
+| POST  | /offers/{id}/edit  | Сохранение изменений (нужен вход и CSRF) |
+| GET   | /offers/{id}/delete| Подтверждение удаления своей публикации |
+| POST  | /offers/{id}/delete| Удаление своей публикации (нужен вход и CSRF) |
 
-- HTTP-тесты кабинета (сессия, CSRF, чужой id, XSS): `php tests/http_tests.php` (поднимает свой сервер на порту 8099)
+- HTTP-тесты запускают отдельный сервер на порту 8099 и проверяют авторизацию, CSRF, валидацию, XSS и запрет изменения или удаления чужих публикаций.
