@@ -203,7 +203,9 @@ $anna->post('/offers/create', [
 $secondOfferLocation = $anna->location;
 $secondOfferId = (int) basename($secondOfferLocation);
 check('поиск находит совпадение в описании', $guest->get('/offers?q=' . rawurlencode('алгебраические'))->has('Алгебра помощь'));
-check('поиск ограничен заголовком и описанием, автор не ищется', !$guest->get('/offers?q=Анна')->has('Алгебра помощь'));
+$authorSearch = $guest->get('/offers?q=' . rawurlencode('Анна'));
+check('поиск находит публикацию по имени автора', $authorSearch->has('Алгебра помощь') && !$authorSearch->has('Помогу разобраться с SQL'));
+check('SQL-инъекция в поиске трактуется как обычный текст', !$guest->get('/offers?q=' . rawurlencode("' OR 1=1 --"))->has('Алгебра помощь'));
 check('фильтр по типу ограничивает каталог', $guest->get('/offers?type=request')->has('Алгебра помощь') && !$guest->has('Помогу разобраться с SQL'));
 check('поиск и несколько фильтров объединяются через AND', $guest->get('/offers?q=SQL&type=help&category_id=2')->has('Помогу разобраться с SQL') && !$guest->has('Алгебра помощь'));
 $guest->get('/offers?sort=title&dir=asc');

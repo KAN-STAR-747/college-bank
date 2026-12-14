@@ -140,9 +140,12 @@ function active_offer_filters(?int $categoryId, string $search, string $type): a
         $params[':type'] = $type;
     }
     if ($search !== '') {
-        $where[] = '(o.title LIKE :title_search OR o.description LIKE :description_search)';
+        $where[] = '(o.title LIKE :title_search OR o.description LIKE :description_search
+                     OR EXISTS (SELECT 1 FROM users search_author
+                                WHERE search_author.id = o.user_id AND search_author.name LIKE :author_search))';
         $params[':title_search'] = '%' . $search . '%';
         $params[':description_search'] = '%' . $search . '%';
+        $params[':author_search'] = '%' . $search . '%';
     }
     return [$where, $params];
 }
