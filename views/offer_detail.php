@@ -1,6 +1,6 @@
 <article class="card offer-detail">
     <?php if (!empty($success)): ?><div class="alert alert--success" role="status"><?= e($success) ?></div><?php endif; ?>
-    <p class="offer-card__meta"><span class="chip"><?= e($offer['category_name']) ?></span> · Автор: <?= e($offer['author_name']) ?> · <?= e(date('d.m.Y H:i', strtotime($offer['created_at']))) ?></p>
+    <p class="offer-card__meta"><span class="chip"><?= e(offer_type_label($offer['type'])) ?></span><span class="chip"><?= e($offer['category_name']) ?></span> · Автор: <?= e($offer['author_name']) ?> · <?= e(date('d.m.Y H:i', strtotime($offer['created_at']))) ?></p>
     <div class="offer-detail__heading">
         <h1><?= e($offer['title']) ?></h1>
         <?php if ($offer['status'] === 'hidden'): ?><span class="status-badge">Скрыто</span><?php endif; ?>

@@ -157,9 +157,18 @@ $ivan->post('/offers/create', ['csrf_token' => $invalidToken, 'title' => 'Нет
 check('невалидные поля публикации отклоняются с 422', $ivan->status === 422 && $ivan->has('Заголовок должен содержать'));
 $ivan->post('/offers/create', [
     'csrf_token' => $invalidToken,
+    'title' => 'Корректный заголовок',
+    'description' => 'Достаточно длинное описание предложения для проверки данных.',
+    'category_id' => '2',
+    'type' => "help' OR 1=1 --",
+]);
+check('неизвестный тип публикации отклоняется', $ivan->status === 422 && $ivan->has('Выберите тип публикации'));
+$ivan->post('/offers/create', [
+    'csrf_token' => $invalidToken,
     'title' => 'Помогу разобраться с SQL',
     'description' => 'Объясню основы SQL. <script>alert(1)</script> Помогу выполнить задания по базам данных.',
     'category_id' => '2',
+    'type' => 'help',
     'status' => 'active',
 ]);
 $offerLocation = $ivan->location;
@@ -168,6 +177,37 @@ check('предложение создано и открыта его карто
 check('HTML в публикации показывается как текст', $ivan->has('&lt;script&gt;alert(1)&lt;/script&gt;') && !$ivan->has('<script>alert(1)'));
 check('активная публикация видна в общем каталоге', $guest->get('/offers?q=SQL')->has('Помогу разобраться с SQL'));
 check('фильтр по предмету показывает предложение', $guest->get('/offers?category_id=2')->has('Помогу разобраться с SQL'));
+
+$anna->get('/offers/new');
+$annaToken = $anna->token('/offers/new');
+$anna->post('/offers/create', [
+    'csrf_token' => $annaToken,
+    'title' => 'Алгебра помощь',
+    'description' => 'Могу объяснить алгебраические задачи и основные формулы.',
+    'category_id' => '4',
+    'type' => 'request',
+    'status' => 'active',
+]);
+$secondOfferLocation = $anna->location;
+$secondOfferId = (int) basename($secondOfferLocation);
+check('поиск находит совпадение в описании', $guest->get('/offers?q=' . rawurlencode('алгебраические'))->has('Алгебра помощь'));
+check('поиск ограничен заголовком и описанием, автор не ищется', !$guest->get('/offers?q=Анна')->has('Алгебра помощь'));
+check('фильтр по типу ограничивает каталог', $guest->get('/offers?type=request')->has('Алгебра помощь') && !$guest->has('Помогу разобраться с SQL'));
+check('поиск и несколько фильтров объединяются через AND', $guest->get('/offers?q=SQL&type=help&category_id=2')->has('Помогу разобраться с SQL') && !$guest->has('Алгебра помощь'));
+$guest->get('/offers?sort=title&dir=asc');
+$titleAscBody = $guest->body;
+check('сортировка по заголовку по возрастанию', strpos($titleAscBody, 'href="' . $secondOfferLocation . '"') < strpos($titleAscBody, 'href="' . $offerLocation . '"'));
+$guest->get('/offers?sort=title&dir=desc');
+$titleDescBody = $guest->body;
+check('сортировка по заголовку по убыванию', strpos($titleDescBody, 'href="' . $offerLocation . '"') < strpos($titleDescBody, 'href="' . $secondOfferLocation . '"'));
+$guest->get('/offers?sort=created_at&dir=asc');
+$dateAscBody = $guest->body;
+check('сортировка по дате по возрастанию', strpos($dateAscBody, 'href="' . $offerLocation . '"') < strpos($dateAscBody, 'href="' . $secondOfferLocation . '"'));
+$guest->get('/offers?sort=created_at&dir=desc');
+$dateDescBody = $guest->body;
+check('сортировка по дате по убыванию', strpos($dateDescBody, 'href="' . $secondOfferLocation . '"') < strpos($dateDescBody, 'href="' . $offerLocation . '"'));
+check('сброс условий возвращает ссылку на полный каталог', $guest->get('/offers?sort=title&dir=asc')->has('href="/offers">Сбросить'));
+check('недопустимый столбец сортировки заменяется безопасным вариантом', $guest->get('/offers?sort=title%20DESC')->status === 200 && $guest->has('value="created_at" selected'));
 check('мои публикации показываются только владельцу', $ivan->get('/offers/mine')->has('Помогу разобраться с SQL') && !$anna->get('/offers/mine')->has('Помогу разобраться с SQL'));
 
 check('владелец может открыть редактирование', $ivan->get($offerLocation . '/edit')->status === 200);
@@ -179,6 +219,7 @@ $ivan->post($offerLocation . '/edit', [
     'title' => 'Помогу освоить SQL',
     'description' => 'Объясню основы запросов и помогу выполнить практические задания по базам данных.',
     'category_id' => '2',
+    'type' => 'help',
     'status' => 'hidden',
 ]);
 check('владелец может изменить публикацию и скрыть её', $ivan->status === 303 && $ivan->get($offerLocation)->has('Помогу освоить SQL') && $ivan->has('Скрыто'));
@@ -191,6 +232,7 @@ $anna->post($offerLocation . '/edit', [
     'title' => 'Чужая правка',
     'description' => 'Попытка изменить публикацию другого пользователя.',
     'category_id' => '2',
+    'type' => 'request',
     'status' => 'active',
 ]);
 check('чужое изменение через POST запрещено', $anna->status === 403 && $ivan->get($offerLocation)->has('Помогу освоить SQL'));
@@ -203,6 +245,7 @@ $ivan->post($offerLocation . '/edit', [
     'title' => 'Помогу освоить SQL',
     'description' => 'Объясню основы запросов и помогу выполнить практические задания по базам данных.',
     'category_id' => '2',
+    'type' => 'help',
     'status' => 'active',
 ]);
 check('перед удалением показывается подтверждение', $ivan->get($offerLocation . '/delete')->status === 200 && $ivan->has('Это действие нельзя отменить.'));

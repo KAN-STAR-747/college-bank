@@ -134,6 +134,22 @@ $sql = "x'); UPDATE users SET name='HACK' WHERE ('1'='1";
 update_user_profile($me, 'Иван Петров', $sql, '');
 check('SQL в поле «о себе» сохранён как текст', find_user_by_id($me)['bio'] === $sql);
 check('чужие записи не изменились', find_user_by_id((int) $other)['name'] === 'Анна Сидорова');
+
+echo PHP_EOL . 'Т11. Миграция старой схемы предложений' . PHP_EOL;
+$legacy = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$legacy->exec('CREATE TABLE offers (id INTEGER PRIMARY KEY, title TEXT NOT NULL)');
+$legacy->exec("INSERT INTO offers (id, title) VALUES (7, 'Старая публикация')");
+migrate_columns($legacy, 'offers', [
+    'type' => "TEXT NOT NULL DEFAULT 'help'",
+    'created_at' => "TEXT NOT NULL DEFAULT ''",
+    'updated_at' => "TEXT NOT NULL DEFAULT ''",
+]);
+$legacy->exec("UPDATE offers SET created_at = datetime('now', 'localtime') WHERE created_at = ''");
+$legacy->exec("UPDATE offers SET updated_at = datetime('now', 'localtime') WHERE updated_at = ''");
+$migrated = $legacy->query('SELECT type, created_at, updated_at, title FROM offers WHERE id = 7')->fetch();
+check('старые публикации получают тип и даты без потери текста',
+    $migrated['type'] === 'help' && $migrated['created_at'] !== '' && $migrated['updated_at'] !== '' && $migrated['title'] === 'Старая публикация');
+
 echo PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 echo "Итого: пройдено $passed, не пройдено $failed" . PHP_EOL;
 

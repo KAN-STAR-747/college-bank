@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS offers (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category_id INTEGER NOT NULL REFERENCES categories(id),
+    type        TEXT    NOT NULL DEFAULT 'help'
+                CHECK (type IN ('help', 'skill', 'request')),
     title       TEXT    NOT NULL,
     description TEXT    NOT NULL,
     status      TEXT    NOT NULL DEFAULT 'active'

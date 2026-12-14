@@ -33,6 +33,7 @@ function db(): PDO
         'skills' => "TEXT NOT NULL DEFAULT ''",
     ]);
     migrate_columns($pdo, 'offers', [
+        'type' => "TEXT NOT NULL DEFAULT 'help'",
         'created_at' => "TEXT NOT NULL DEFAULT ''",
         'updated_at' => "TEXT NOT NULL DEFAULT ''",
     ]);

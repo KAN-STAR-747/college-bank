@@ -23,6 +23,16 @@ $action = $isEdit ? '/offers/' . (int) $offerId . '/edit' : '/offers/create';
         </div>
 
         <div class="field">
+            <label class="field__label" for="type">Тип публикации</label>
+            <select class="<?= $fieldClass('type') ?>" id="type" name="type" <?= isset($errors['type']) ? 'aria-invalid="true"' : '' ?>>
+                <?php foreach (OFFER_TYPE_LABELS as $typeValue => $typeLabel): ?>
+                    <option value="<?= e($typeValue) ?>" <?= $old['type'] === $typeValue ? 'selected' : '' ?>><?= e($typeLabel) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if (isset($errors['type'])): ?><p class="field__error"><?= e($errors['type']) ?></p><?php endif; ?>
+        </div>
+
+        <div class="field">
             <label class="field__label" for="category_id">Предмет</label>
             <select class="<?= $fieldClass('category_id') ?>" id="category_id" name="category_id" <?= isset($errors['category_id']) ? 'aria-invalid="true"' : '' ?>>
                 <option value="">Выберите предмет</option>

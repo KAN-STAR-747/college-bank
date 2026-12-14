@@ -115,12 +115,24 @@ function offers_index(): void
     if ($categoryId !== null && !category_exists($categoryId)) {
         $categoryId = null;
     }
+    $type = is_string($_GET['type'] ?? null) ? $_GET['type'] : '';
+    if (!array_key_exists($type, OFFER_TYPE_LABELS)) {
+        $type = '';
+    }
+    $sort = is_string($_GET['sort'] ?? null) ? $_GET['sort'] : 'created_at';
+    if (!in_array($sort, ['created_at', 'title'], true)) {
+        $sort = 'created_at';
+    }
+    $direction = is_string($_GET['dir'] ?? null) && $_GET['dir'] === 'asc' ? 'asc' : 'desc';
     render('offers', [
         'pageTitle' => 'Предложения помощи',
-        'offers' => list_active_offers($categoryId, $search),
+        'offers' => list_active_offers($categoryId, $search, $type, $sort, $direction),
         'categories' => offer_categories(),
         'search' => $search,
         'selectedCategory' => $categoryId === null ? '' : (string) $categoryId,
+        'selectedType' => $type,
+        'selectedSort' => $sort,
+        'selectedDirection' => $direction,
     ]);
 }
 
@@ -140,7 +152,7 @@ function offer_create_form(): void
     render('offer_form', [
         'pageTitle' => 'Новое предложение',
         'categories' => offer_categories(),
-        'old' => ['title' => '', 'description' => '', 'category_id' => '', 'status' => 'active'],
+        'old' => ['title' => '', 'description' => '', 'category_id' => '', 'type' => 'help', 'status' => 'active'],
         'errors' => [],
         'isEdit' => false,
         'offerId' => null,
@@ -204,6 +216,7 @@ function offer_edit_form(int $id): void
         'title' => $offer['title'],
         'description' => $offer['description'],
         'category_id' => (string) $offer['category_id'],
+        'type' => $offer['type'],
         'status' => $offer['status'],
     ], [], true, 200, $id);
 }

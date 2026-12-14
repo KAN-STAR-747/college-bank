@@ -18,7 +18,7 @@
     <section class="offer-list" aria-label="Мои предложения">
         <?php foreach ($offers as $offer): ?>
             <article class="card offer-card">
-                <p class="offer-card__meta"><span class="chip"><?= e($offer['category_name']) ?></span>
+                <p class="offer-card__meta"><span class="chip"><?= e(offer_type_label($offer['type'])) ?></span><span class="chip"><?= e($offer['category_name']) ?></span>
                     <span class="status-badge <?= $offer['status'] === 'active' ? 'status-badge--active' : '' ?>"><?= $offer['status'] === 'active' ? 'Опубликовано' : 'Скрыто' ?></span>
                 </p>
                 <h2><a href="/offers/<?= (int) $offer['id'] ?>"><?= e($offer['title']) ?></a></h2>

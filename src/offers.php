@@ -7,6 +7,16 @@ const OFFER_TITLE_MIN = 5;
 const OFFER_TITLE_MAX = 100;
 const OFFER_DESCRIPTION_MIN = 20;
 const OFFER_DESCRIPTION_MAX = 2000;
+const OFFER_TYPE_LABELS = [
+    'help' => 'Предлагаю помощь',
+    'skill' => 'Обмен навыками',
+    'request' => 'Ищу помощь',
+];
+
+function offer_type_label(string $type): string
+{
+    return OFFER_TYPE_LABELS[$type] ?? 'Неизвестный тип';
+}
 
 function offer_categories(): array
 {
@@ -20,12 +30,14 @@ function normalize_offer(array $input): array
     $category = is_string($input['category_id'] ?? null) || is_int($input['category_id'] ?? null)
         ? (string) $input['category_id']
         : '';
+    $type = is_string($input['type'] ?? null) ? $input['type'] : 'help';
     $status = is_string($input['status'] ?? null) ? $input['status'] : 'active';
 
     return [
         'title' => trim((string) preg_replace('/\s+/u', ' ', $title)),
         'description' => trim(str_replace("\r\n", "\n", $description)),
         'category_id' => $category,
+        'type' => $type,
         'status' => $status,
     ];
 }
@@ -52,6 +64,10 @@ function validate_offer(array $data): array
         $errors['category_id'] = 'Выберите категорию из списка.';
     }
 
+    if (!array_key_exists($data['type'], OFFER_TYPE_LABELS)) {
+        $errors['type'] = 'Выберите тип публикации из списка.';
+    }
+
     if (!in_array($data['status'], ['active', 'hidden'], true)) {
         $errors['status'] = 'Выберите корректный статус публикации.';
     }
@@ -67,9 +83,15 @@ function category_exists(int $categoryId): bool
 }
 
 /** Публичный каталог показывает только активные публикации. */
-function list_active_offers(?int $categoryId = null, string $search = ''): array
+function list_active_offers(
+    ?int $categoryId = null,
+    string $search = '',
+    string $type = '',
+    string $sort = 'created_at',
+    string $direction = 'desc'
+): array
 {
-    $sql = 'SELECT o.id, o.user_id, o.category_id, o.title, o.description, o.status,
+    $sql = 'SELECT o.id, o.user_id, o.category_id, o.type, o.title, o.description, o.status,
                    o.created_at, o.updated_at, c.name AS category_name, u.name AS author_name
             FROM offers o
             JOIN categories c ON c.id = o.category_id
@@ -81,12 +103,21 @@ function list_active_offers(?int $categoryId = null, string $search = ''): array
         $sql .= ' AND o.category_id = :category_id';
         $params[':category_id'] = $categoryId;
     }
+    if ($type !== '' && array_key_exists($type, OFFER_TYPE_LABELS)) {
+        $sql .= ' AND o.type = :type';
+        $params[':type'] = $type;
+    }
     if ($search !== '') {
-        $sql .= ' AND (o.title LIKE :search OR o.description LIKE :search OR u.name LIKE :search)';
-        $params[':search'] = '%' . $search . '%';
+        $sql .= ' AND (o.title LIKE :title_search OR o.description LIKE :description_search)';
+        $params[':title_search'] = '%' . $search . '%';
+        $params[':description_search'] = '%' . $search . '%';
     }
 
-    $sql .= ' ORDER BY o.created_at DESC, o.id DESC';
+    $sortColumns = ['created_at' => 'o.created_at', 'title' => 'o.title'];
+    $sortColumn = $sortColumns[$sort] ?? $sortColumns['created_at'];
+    $sortDirection = $direction === 'asc' ? 'ASC' : 'DESC';
+    $tieDirection = $sortDirection;
+    $sql .= " ORDER BY $sortColumn $sortDirection, o.id $tieDirection";
     $stmt = db()->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();
@@ -95,7 +126,7 @@ function list_active_offers(?int $categoryId = null, string $search = ''): array
 function list_user_offers(int $userId): array
 {
     $stmt = db()->prepare(
-        'SELECT o.id, o.title, o.description, o.status, o.created_at, o.updated_at,
+        'SELECT o.id, o.type, o.title, o.description, o.status, o.created_at, o.updated_at,
                 c.name AS category_name
          FROM offers o JOIN categories c ON c.id = o.category_id
          WHERE o.user_id = :user_id ORDER BY o.updated_at DESC, o.id DESC'
@@ -107,7 +138,7 @@ function list_user_offers(int $userId): array
 function find_offer_by_id(int $id): ?array
 {
     $stmt = db()->prepare(
-        'SELECT o.id, o.user_id, o.category_id, o.title, o.description, o.status,
+        'SELECT o.id, o.user_id, o.category_id, o.type, o.title, o.description, o.status,
                 o.created_at, o.updated_at, c.name AS category_name, u.name AS author_name
          FROM offers o
          JOIN categories c ON c.id = o.category_id
@@ -122,13 +153,14 @@ function find_offer_by_id(int $id): ?array
 function create_offer(int $userId, array $data): int
 {
     $stmt = db()->prepare(
-        "INSERT INTO offers (user_id, category_id, title, description, status, created_at, updated_at)
-         VALUES (:user_id, :category_id, :title, :description, :status,
+        "INSERT INTO offers (user_id, category_id, type, title, description, status, created_at, updated_at)
+         VALUES (:user_id, :category_id, :type, :title, :description, :status,
                  datetime('now', 'localtime'), datetime('now', 'localtime'))"
     );
     $stmt->execute([
         ':user_id' => $userId,
         ':category_id' => (int) $data['category_id'],
+        ':type' => $data['type'],
         ':title' => $data['title'],
         ':description' => $data['description'],
         ':status' => $data['status'],
@@ -140,12 +172,13 @@ function create_offer(int $userId, array $data): int
 function update_offer_for_user(int $id, int $userId, array $data): bool
 {
     $stmt = db()->prepare(
-        "UPDATE offers SET category_id = :category_id, title = :title, description = :description,
+        "UPDATE offers SET category_id = :category_id, type = :type, title = :title, description = :description,
                            status = :status, updated_at = datetime('now', 'localtime')
          WHERE id = :id AND user_id = :user_id"
     );
     $stmt->execute([
         ':category_id' => (int) $data['category_id'],
+        ':type' => $data['type'],
         ':title' => $data['title'],
         ':description' => $data['description'],
         ':status' => $data['status'],
