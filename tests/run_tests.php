@@ -169,6 +169,35 @@ check('старые заявки переносятся с отправител�
     && $migratedRequest['message'] === 'Нужна помощь' && $migratedRequest['status'] === 'pending'
     && $migratedRequest['updated_at'] !== '');
 
+echo PHP_EOL . 'Т12. Граничные значения публикаций и заявок' . PHP_EOL;
+$minimumOffer = normalize_offer([
+    'title' => str_repeat('а', OFFER_TITLE_MIN),
+    'description' => str_repeat('т', OFFER_DESCRIPTION_MIN),
+    'category_id' => '2', 'type' => 'help', 'status' => 'active',
+]);
+$maximumOffer = normalize_offer([
+    'title' => str_repeat('а', OFFER_TITLE_MAX),
+    'description' => str_repeat('т', OFFER_DESCRIPTION_MAX),
+    'category_id' => '2', 'type' => 'help', 'status' => 'active',
+]);
+check('минимально допустимые длины публикации принимаются', validate_offer($minimumOffer) === []);
+check('максимально допустимые длины публикации принимаются', validate_offer($maximumOffer) === []);
+check('заголовок и описание длиннее максимума отклоняются',
+    isset(validate_offer(['title' => str_repeat('а', OFFER_TITLE_MAX + 1)] + $minimumOffer)['title'])
+    && isset(validate_offer(['description' => str_repeat('т', OFFER_DESCRIPTION_MAX + 1)] + $minimumOffer)['description']));
+check('длина сообщения заявки на границах принимается',
+    validate_request_message(str_repeat('т', REQUEST_MESSAGE_MIN)) === []
+    && validate_request_message(str_repeat('т', REQUEST_MESSAGE_MAX)) === []);
+check('сообщение заявки за пределами длины отклоняется',
+    isset(validate_request_message(str_repeat('т', REQUEST_MESSAGE_MIN - 1))['message'])
+    && isset(validate_request_message(str_repeat('т', REQUEST_MESSAGE_MAX + 1))['message']));
+
+echo PHP_EOL . 'Т13. Индексирование каталога' . PHP_EOL;
+$offerIndexes = array_column(db()->query('PRAGMA index_list(offers)')->fetchAll(), 'name');
+check('индекс статуса публикации создан', in_array('idx_offers_status', $offerIndexes, true));
+$queryPlan = db()->query("EXPLAIN QUERY PLAN SELECT id FROM offers WHERE status = 'active'")->fetchAll();
+check('SQLite возвращает план выполнения фильтра по статусу', $queryPlan !== []);
+
 echo PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 echo "Итого: пройдено $passed, не пройдено $failed" . PHP_EOL;
 

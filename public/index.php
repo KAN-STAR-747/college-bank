@@ -10,6 +10,25 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
+// На странице показываем нейтральное сообщение, детали ошибки остаются в серверном логе.
+set_error_handler(static function (int $severity, string $message, string $file, int $line): bool {
+    if (!(error_reporting() & $severity)) {
+        return false;
+    }
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+set_exception_handler(static function (Throwable $error): void {
+    error_log('[College.Bank] ' . (string) $error);
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: text/html; charset=UTF-8');
+    }
+    echo '<!doctype html><html lang="ru"><meta charset="UTF-8"><title>Ошибка</title>'
+        . '<body><main><h1>Не удалось обработать запрос</h1>'
+        . '<p>Произошла ошибка. Попробуйте ещё раз позже.</p><a href="/">Вернуться на главную</a>'
+        . '</main></body></html>';
+});
+
 // Сессия: cookie недоступна скриптам и не отправляется с чужих сайтов
 session_set_cookie_params([
     'lifetime' => 0,
@@ -129,15 +148,23 @@ function offers_index(): void
         $sort = 'created_at';
     }
     $direction = is_string($_GET['dir'] ?? null) && $_GET['dir'] === 'asc' ? 'asc' : 'desc';
+    $pageValue = filter_var($_GET['page'] ?? '1', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $requestedPage = $pageValue === false ? 1 : (int) $pageValue;
+    $totalOffers = count_active_offers($categoryId, $search, $type);
+    $totalPages = max(1, (int) ceil($totalOffers / OFFERS_PER_PAGE));
+    $page = min($requestedPage, $totalPages);
     render('offers', [
         'pageTitle' => 'Предложения помощи',
-        'offers' => list_active_offers($categoryId, $search, $type, $sort, $direction),
+        'offers' => list_active_offers($categoryId, $search, $type, $sort, $direction, $page, OFFERS_PER_PAGE),
         'categories' => offer_categories(),
         'search' => $search,
         'selectedCategory' => $categoryId === null ? '' : (string) $categoryId,
         'selectedType' => $type,
         'selectedSort' => $sort,
         'selectedDirection' => $direction,
+        'currentPage' => $page,
+        'totalPages' => $totalPages,
+        'totalOffers' => $totalOffers,
     ]);
 }
 

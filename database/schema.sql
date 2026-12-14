@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS requests (
 
 CREATE INDEX IF NOT EXISTS idx_offers_user     ON offers(user_id);
 CREATE INDEX IF NOT EXISTS idx_offers_category ON offers(category_id);
+CREATE INDEX IF NOT EXISTS idx_offers_status   ON offers(status);
 CREATE INDEX IF NOT EXISTS idx_requests_offer  ON requests(offer_id);
 
 -- Начальные категории

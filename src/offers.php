@@ -7,6 +7,7 @@ const OFFER_TITLE_MIN = 5;
 const OFFER_TITLE_MAX = 100;
 const OFFER_DESCRIPTION_MIN = 20;
 const OFFER_DESCRIPTION_MAX = 2000;
+const OFFERS_PER_PAGE = 10;
 const OFFER_TYPE_LABELS = [
     'help' => 'Предлагаю помощь',
     'skill' => 'Обмен навыками',
@@ -88,39 +89,69 @@ function list_active_offers(
     string $search = '',
     string $type = '',
     string $sort = 'created_at',
-    string $direction = 'desc'
+    string $direction = 'desc',
+    int $page = 1,
+    int $pageSize = 10
 ): array
 {
+    [$where, $params] = active_offer_filters($categoryId, $search, $type);
     $sql = 'SELECT o.id, o.user_id, o.category_id, o.type, o.title, o.description, o.status,
                    o.created_at, o.updated_at, c.name AS category_name, u.name AS author_name
             FROM offers o
             JOIN categories c ON c.id = o.category_id
             JOIN users u ON u.id = o.user_id
-            WHERE o.status = :status';
-    $params = [':status' => 'active'];
-
-    if ($categoryId !== null && category_exists($categoryId)) {
-        $sql .= ' AND o.category_id = :category_id';
-        $params[':category_id'] = $categoryId;
-    }
-    if ($type !== '' && array_key_exists($type, OFFER_TYPE_LABELS)) {
-        $sql .= ' AND o.type = :type';
-        $params[':type'] = $type;
-    }
-    if ($search !== '') {
-        $sql .= ' AND (o.title LIKE :title_search OR o.description LIKE :description_search)';
-        $params[':title_search'] = '%' . $search . '%';
-        $params[':description_search'] = '%' . $search . '%';
-    }
+            WHERE ' . implode(' AND ', $where);
 
     $sortColumns = ['created_at' => 'o.created_at', 'title' => 'o.title'];
     $sortColumn = $sortColumns[$sort] ?? $sortColumns['created_at'];
     $sortDirection = $direction === 'asc' ? 'ASC' : 'DESC';
-    $tieDirection = $sortDirection;
-    $sql .= " ORDER BY $sortColumn $sortDirection, o.id $tieDirection";
+    $page = max(1, $page);
+    $pageSize = max(1, min(100, $pageSize));
+    $offset = ($page - 1) * $pageSize;
+    $sql .= " ORDER BY $sortColumn $sortDirection, o.id $sortDirection LIMIT :limit OFFSET :offset";
     $stmt = db()->prepare($sql);
-    $stmt->execute($params);
+    bind_offer_filters($stmt, $params);
+    $stmt->bindValue(':limit', $pageSize, PDO::PARAM_INT);
+    $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+    $stmt->execute();
     return $stmt->fetchAll();
+}
+
+function count_active_offers(?int $categoryId = null, string $search = '', string $type = ''): int
+{
+    [$where, $params] = active_offer_filters($categoryId, $search, $type);
+    $stmt = db()->prepare('SELECT COUNT(*) FROM offers o WHERE ' . implode(' AND ', $where));
+    bind_offer_filters($stmt, $params);
+    $stmt->execute();
+    return (int) $stmt->fetchColumn();
+}
+
+/** Условия и параметры общие для каталога и подсчёта страниц. */
+function active_offer_filters(?int $categoryId, string $search, string $type): array
+{
+    $where = ['o.status = :status'];
+    $params = [':status' => 'active'];
+    if ($categoryId !== null && category_exists($categoryId)) {
+        $where[] = 'o.category_id = :category_id';
+        $params[':category_id'] = $categoryId;
+    }
+    if (array_key_exists($type, OFFER_TYPE_LABELS)) {
+        $where[] = 'o.type = :type';
+        $params[':type'] = $type;
+    }
+    if ($search !== '') {
+        $where[] = '(o.title LIKE :title_search OR o.description LIKE :description_search)';
+        $params[':title_search'] = '%' . $search . '%';
+        $params[':description_search'] = '%' . $search . '%';
+    }
+    return [$where, $params];
+}
+
+function bind_offer_filters(PDOStatement $stmt, array $params): void
+{
+    foreach ($params as $name => $value) {
+        $stmt->bindValue($name, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+    }
 }
 
 function list_user_offers(int $userId): array

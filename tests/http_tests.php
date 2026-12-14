@@ -153,6 +153,18 @@ check('форма создания открывается после входа'
 $invalidToken = $ivan->token('/offers/new');
 $ivan->post('/offers/create', ['title' => 'Помогу разобраться с SQL']);
 check('создание без CSRF-токена отклоняется', $ivan->status === 400);
+$auditDb = new PDO('sqlite:' . $tmpDb, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$auditDb->exec("CREATE TRIGGER audit_test_offer_error BEFORE INSERT ON offers BEGIN SELECT RAISE(FAIL, 'SECRET SQL DETAIL'); END");
+$ivan->post('/offers/create', [
+    'csrf_token' => $invalidToken,
+    'title' => 'Проверка общей ошибки',
+    'description' => 'Описание для проверки безопасной страницы серверной ошибки.',
+    'category_id' => '2', 'type' => 'help', 'status' => 'active',
+]);
+$auditDb->exec('DROP TRIGGER audit_test_offer_error');
+$auditDb = null;
+check('серверная ошибка показывает нейтральное сообщение без SQL-деталей',
+    $ivan->status === 500 && $ivan->has('Произошла ошибка.') && !$ivan->has('SECRET SQL DETAIL') && !$ivan->has('SQLSTATE'));
 $ivan->post('/offers/create', ['csrf_token' => $invalidToken, 'title' => 'Нет', 'description' => 'Коротко', 'category_id' => '999']);
 check('невалидные поля публикации отклоняются с 422', $ivan->status === 422 && $ivan->has('Заголовок должен содержать'));
 $ivan->post('/offers/create', [
@@ -208,6 +220,36 @@ $dateDescBody = $guest->body;
 check('сортировка по дате по убыванию', strpos($dateDescBody, 'href="' . $secondOfferLocation . '"') < strpos($dateDescBody, 'href="' . $offerLocation . '"'));
 check('сброс условий возвращает ссылку на полный каталог', $guest->get('/offers?sort=title&dir=asc')->has('href="/offers">Сбросить'));
 check('недопустимый столбец сортировки заменяется безопасным вариантом', $guest->get('/offers?sort=title%20DESC')->status === 200 && $guest->has('value="created_at" selected'));
+
+echo PHP_EOL . 'Пагинация каталога' . PHP_EOL;
+$anna->get('/offers/new');
+$paginationToken = $anna->token('/offers/new');
+$paginationCreated = true;
+for ($i = 1; $i <= 12; $i++) {
+    $anna->post('/offers/create', [
+        'csrf_token' => $paginationToken,
+        'title' => sprintf('Дополнительное предложение %02d', $i),
+        'description' => 'Описание дополнительного предложения для проверки страниц каталога.',
+        'category_id' => '1',
+        'type' => 'help',
+        'status' => 'active',
+    ]);
+    $paginationCreated = $paginationCreated && $anna->status === 303;
+}
+check('добавлены тестовые публикации для нескольких страниц', $paginationCreated);
+$catalogQuery = '/offers?type=help&category_id=1&sort=title&dir=asc&q=' . rawurlencode('Дополнительное');
+$guest->get($catalogQuery);
+check('первая страница содержит не более 10 карточек и показывает счётчик',
+    substr_count($guest->body, 'class="card offer-card"') === 10 && $guest->has('Страница 1 из 2'));
+check('ссылка вперёд сохраняет фильтры и страницу', $guest->has('page=2') && $guest->has('category_id=1') && $guest->has('type=help'));
+$guest->get($catalogQuery . '&page=2');
+check('вторая страница показывает оставшиеся результаты',
+    substr_count($guest->body, 'class="card offer-card"') === 2 && $guest->has('Страница 2 из 2'));
+check('ссылка сброса с пагинации ведёт на полный каталог', $guest->has('href="/offers">Сбросить'));
+$guest->get($catalogQuery . '&page=999');
+check('номер страницы выше последней ограничивается последней страницей', $guest->has('Страница 2 из 2'));
+$guest->get($catalogQuery . '&page=0');
+check('неверный номер страницы заменяется первой страницей', $guest->has('Страница 1 из 2'));
 
 echo PHP_EOL . 'Заявки и статусы' . PHP_EOL;
 check('список заявок без входа перенаправляет на вход', $guest->get('/requests')->status === 303 && $guest->location === '/login');

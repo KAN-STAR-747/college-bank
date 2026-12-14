@@ -167,6 +167,12 @@ textarea.field__input { resize: vertical; min-height: 100px; }
 .request-state p { margin: 0 0 8px; }
 .request-form { margin-top: 32px; border-top: 1px solid var(--line); padding-top: 24px; }
 .request-form h2 { margin-bottom: 16px; }
+.pagination { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin: 24px 0; }
+.pagination__summary { color: var(--muted); font-size: 14px; }
+.pagination__links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pagination__link { min-width: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--blue); text-align: center; text-decoration: none; background: var(--card); }
+.pagination__link:hover { border-color: var(--blue); }
+.pagination__link--current { color: #fff; background: var(--blue); border-color: var(--blue); font-weight: 700; }
 
 @media (max-width: 720px) {
     .filters { grid-template-columns: 1fr 1fr; }

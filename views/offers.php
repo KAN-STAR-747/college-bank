@@ -71,3 +71,38 @@
         <?php endforeach; ?>
     </section>
 <?php endif; ?>
+
+<?php if ($totalPages > 1): ?>
+    <?php
+    $catalogParams = [
+        'q' => $search,
+        'type' => $selectedType,
+        'category_id' => $selectedCategory,
+        'sort' => $selectedSort,
+        'dir' => $selectedDirection,
+    ];
+    $firstPageNumber = max(1, $currentPage - 2);
+    $lastPageNumber = min($totalPages, $currentPage + 2);
+    ?>
+    <nav class="pagination" aria-label="Страницы каталога">
+        <span class="pagination__summary">Страница <?= (int) $currentPage ?> из <?= (int) $totalPages ?> · Всего предложений: <?= (int) $totalOffers ?></span>
+        <div class="pagination__links">
+            <?php if ($currentPage > 1): ?>
+                <?php $catalogParams['page'] = $currentPage - 1; ?>
+                <a class="pagination__link" rel="prev" href="/offers?<?= e(http_build_query($catalogParams)) ?>">← Назад</a>
+            <?php endif; ?>
+            <?php for ($pageNumber = $firstPageNumber; $pageNumber <= $lastPageNumber; $pageNumber++): ?>
+                <?php $catalogParams['page'] = $pageNumber; ?>
+                <?php if ($pageNumber === $currentPage): ?>
+                    <span class="pagination__link pagination__link--current" aria-current="page"><?= (int) $pageNumber ?></span>
+                <?php else: ?>
+                    <a class="pagination__link" href="/offers?<?= e(http_build_query($catalogParams)) ?>"><?= (int) $pageNumber ?></a>
+                <?php endif; ?>
+            <?php endfor; ?>
+            <?php if ($currentPage < $totalPages): ?>
+                <?php $catalogParams['page'] = $currentPage + 1; ?>
+                <a class="pagination__link" rel="next" href="/offers?<?= e(http_build_query($catalogParams)) ?>">Вперёд →</a>
+            <?php endif; ?>
+        </div>
+    </nav>
+<?php endif; ?>
