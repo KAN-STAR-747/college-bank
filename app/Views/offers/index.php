@@ -3,7 +3,7 @@
         <h1>Предложения помощи</h1>
         <p class="muted">Найдите помощь по предмету или поделитесь своими знаниями.</p>
     </div>
-    <?php if (current_user()): ?>
+    <?php if ($canCreate): ?>
         <a class="btn" href="/offers/new">Создать предложение</a>
     <?php endif; ?>
 </section>
@@ -57,7 +57,7 @@
     <section class="card empty-state">
         <h2>Пока нет подходящих предложений</h2>
         <p class="muted">Попробуйте изменить фильтры или создайте первую публикацию.</p>
-        <?php if (current_user()): ?><a class="btn" href="/offers/new">Создать предложение</a><?php endif; ?>
+        <?php if ($canCreate): ?><a class="btn" href="/offers/new">Создать предложение</a><?php endif; ?>
     </section>
 <?php else: ?>
     <section class="offer-list" aria-label="Список предложений">

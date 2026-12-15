@@ -7,15 +7,15 @@ function e(?string $value): string
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-/** Выводит шаблон из views/ внутри общего макета. */
+/** Выводит шаблон из app/Views внутри общего макета. */
 function render(string $view, array $params = [], int $status = 200): void
 {
     http_response_code($status);
     extract($params, EXTR_SKIP);
     ob_start();
-    require BASE_DIR . '/views/' . $view . '.php';
+    require BASE_DIR . '/app/Views/' . $view . '.php';
     $content = ob_get_clean();
-    require BASE_DIR . '/views/layout.php';
+    require BASE_DIR . '/app/Views/layout.php';
 }
 
 /** Перенаправление после POST (шаблон Post/Redirect/Get). */

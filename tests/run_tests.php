@@ -198,6 +198,23 @@ check('индекс статуса публикации создан', in_array(
 $queryPlan = db()->query("EXPLAIN QUERY PLAN SELECT id FROM offers WHERE status = 'active'")->fetchAll();
 check('SQLite возвращает план выполнения фильтра по статусу', $queryPlan !== []);
 
+echo PHP_EOL . 'Т14. Модель каталога MVC' . PHP_EOL;
+$catalogDb = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$catalogDb->exec((string) file_get_contents(BASE_DIR . '/database/schema.sql'));
+$catalogDb->exec("INSERT INTO users (id, name, email, password_hash) VALUES (1, 'Анна Сидорова', 'anna@example.test', 'test')");
+$catalogDb->exec("INSERT INTO offers (user_id, category_id, type, title, description, status) VALUES
+    (1, 2, 'help', 'Первая публикация', 'Описание первой публикации', 'active'),
+    (1, 2, 'help', 'Вторая публикация', 'Описание второй публикации', 'active'),
+    (1, 2, 'help', 'Скрытая публикация', 'Описание скрытой публикации', 'hidden')");
+$catalog = new OfferModel($catalogDb);
+check('модель получает категории из переданного PDO', count($catalog->categories()) > 0);
+check('модель считает только активные публикации', $catalog->countActive(null, '', '') === 2);
+check('модель ищет по автору и ограничивает страницу',
+    count($catalog->getActive(2, 'Анна', 'help', 'title', 'asc', 1, 1)) === 1
+    && $catalog->countActive(2, 'Анна', 'help') === 2);
+check('модель не принимает SQL в параметре сортировки',
+    count($catalog->getActive(null, '', '', 'title DESC; DROP TABLE offers', 'asc', 1, 10)) === 2);
+
 echo PHP_EOL . str_repeat('=', 48) . PHP_EOL;
 echo "Итого: пройдено $passed, не пройдено $failed" . PHP_EOL;
 

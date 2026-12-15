@@ -59,7 +59,9 @@ $routes = [
     'GET /profile'           => 'profile',
     'GET /profile/edit'      => 'profile_edit_form',
     'POST /profile/edit'     => 'profile_edit_submit',
-    'GET /offers'            => 'offers_index',
+    'GET /offers'            => static function (): void {
+        (new OfferController(new OfferModel(db())))->index();
+    },
     'GET /offers/new'        => 'offer_create_form',
     'POST /offers/create'    => 'offer_create_submit',
     'GET /offers/mine'       => 'my_offers',
@@ -127,45 +129,6 @@ function home(): void
     $categories = db()->query('SELECT id, name FROM categories ORDER BY name')->fetchAll();
     $usersCount = (int) db()->query('SELECT COUNT(*) FROM users')->fetchColumn();
     render('home', ['pageTitle' => 'Главная', 'categories' => $categories, 'usersCount' => $usersCount]);
-}
-
-function offers_index(): void
-{
-    $search = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
-    $search = mb_substr($search, 0, 100);
-    $categoryValue = is_string($_GET['category_id'] ?? null) ? $_GET['category_id'] : '';
-    $categoryId = filter_var($categoryValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $categoryId = $categoryId === false ? null : (int) $categoryId;
-    if ($categoryId !== null && !category_exists($categoryId)) {
-        $categoryId = null;
-    }
-    $type = is_string($_GET['type'] ?? null) ? $_GET['type'] : '';
-    if (!array_key_exists($type, OFFER_TYPE_LABELS)) {
-        $type = '';
-    }
-    $sort = is_string($_GET['sort'] ?? null) ? $_GET['sort'] : 'created_at';
-    if (!in_array($sort, ['created_at', 'title'], true)) {
-        $sort = 'created_at';
-    }
-    $direction = is_string($_GET['dir'] ?? null) && $_GET['dir'] === 'asc' ? 'asc' : 'desc';
-    $pageValue = filter_var($_GET['page'] ?? '1', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    $requestedPage = $pageValue === false ? 1 : (int) $pageValue;
-    $totalOffers = count_active_offers($categoryId, $search, $type);
-    $totalPages = max(1, (int) ceil($totalOffers / OFFERS_PER_PAGE));
-    $page = min($requestedPage, $totalPages);
-    render('offers', [
-        'pageTitle' => 'Предложения помощи',
-        'offers' => list_active_offers($categoryId, $search, $type, $sort, $direction, $page, OFFERS_PER_PAGE),
-        'categories' => offer_categories(),
-        'search' => $search,
-        'selectedCategory' => $categoryId === null ? '' : (string) $categoryId,
-        'selectedType' => $type,
-        'selectedSort' => $sort,
-        'selectedDirection' => $direction,
-        'currentPage' => $page,
-        'totalPages' => $totalPages,
-        'totalOffers' => $totalOffers,
-    ]);
 }
 
 function my_offers(): void

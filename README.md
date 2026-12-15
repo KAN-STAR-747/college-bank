@@ -28,8 +28,13 @@
 ## Структура
 
 ```
-public/index.php        точка входа, маршруты, обработчики
+public/index.php        точка входа и маршруты
 public/css/style.css    стили
+config/database.php     создание PDO для SQLite
+app/Models/OfferModel.php       запросы каталога
+app/Controllers/OfferController.php  обработка запроса каталога
+app/Views/offers/index.php      отображение каталога
+app/Views/              остальные шаблоны и общий макет
 src/bootstrap.php       подключение модулей
 src/db.php              подключение к SQLite (PDO), создание схемы
 src/users.php           запросы к таблице users (подготовленные)
@@ -39,12 +44,19 @@ src/offers.php          валидация и запросы CRUD предлож
 src/requests.php        заявки: создание, списки, смена статусов и проверка прав
 src/auth.php            вход, сессия, выход, защита страниц, ограничение попыток
 src/helpers.php         e(), render(), redirect(), CSRF, flash
-views/                  шаблоны страниц
 database/schema.sql     схема БД: users, categories, offers, requests
 tests/run_tests.php     автотесты регистрации и входа
 tests/http_tests.php    HTTP-проверки сессии, профиля и публикаций
 tools/show_users.php    вывод таблицы users
 ```
+
+## ПР 10. MVC для каталога
+
+Маршрут `GET /offers` создаёт `OfferController` и передаёт ему `OfferModel` с подключением PDO. Контроллер проверяет параметры поиска, фильтров и страницы, получает данные модели и передаёт их в `app/Views/offers/index.php`. Шаблон выводит карточки и навигацию, экранируя пользовательский текст.
+
+`OfferModel` содержит запросы каталога и использует подготовленные выражения. Подключение создаётся в `config/database.php`, а `src/db.php` хранит его и выполняет миграции. Существующая база и адреса страниц сохраняются. Остальные сценарии используют прежние обработчики и модули.
+
+Проверки модели выполняются на отдельной SQLite-базе в памяти. HTTP-тесты проверяют работу маршрута и сохранение поиска, фильтров, сортировки и пагинации.
 
 ## Маршруты
 
